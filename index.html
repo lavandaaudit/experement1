@@ -13,6 +13,7 @@ html, body {
   overflow:hidden;
 }
 canvas { position:fixed; inset:0; }
+#sensors{ position:fixed; left:0; right:0; bottom:0; height:140px; pointer-events:none; }
 #info {
   position:fixed;
   bottom:12px; left:12px;
@@ -22,19 +23,39 @@ canvas { position:fixed; inset:0; }
   line-height:1.4;
   opacity:0.9;
 }
+#panel {
+  position:fixed;
+  bottom:12px; right:12px;
+  max-width:360px;
+  font-family:monospace;
+  font-size:12px;
+  color:#c7ffd9;
+  line-height:1.45;
+  background:linear-gradient(to left,rgba(0,0,0,0.6),transparent);
+  padding:10px 14px;
+}
 </style>
 </head>
 <body>
 
 <canvas id="stars"></canvas>
 <canvas id="terrarium"></canvas>
+<canvas id="sensors"></canvas>
 
 <div id="info">
 <b>IBONIRIUM · LAB TERRARIUM · EXP‑01</b><br>
+Phase: <span id="phase">Growth</span><br>
+Day: <span id="day">–</span><br>
 Solar SSN: <span id="ssn">–</span><br>
 Solar Factor: <span id="sf">–</span><br>
 Growth Energy: <span id="ge">–</span><br>
-Stop date: 13 December
+Target: 13 December
+</div>
+
+<div id="panel">
+<b>СТАН ЕКСПЕРИМЕНТУ</b><br>
+Це живий лабораторний тераріум. Система росту трави й квітів безперервно реагує на реальні сонячні дані NOAA. Щодня сонячна активність змінює швидкість росту, густоту поля та структуру рослин.<br><br>
+До <b>13 грудня</b> відбувається накопичення росту. У цей день експеримент переходить у фінальну фазу: ріст зупиняється, стан поля фіксується як результат досліду. Після фіксації може бути запущено нову симуляцію з іншими початковими умовами.
 </div>
 
 <script>
@@ -43,10 +64,13 @@ const starCanvas = document.getElementById('stars');
 const tCanvas = document.getElementById('terrarium');
 const sctx = starCanvas.getContext('2d');
 const tctx = tCanvas.getContext('2d');
+const sensorCanvas = document.getElementById('sensors');
+const scx = sensorCanvas.getContext('2d');
 
 function resize(){
-  starCanvas.width = tCanvas.width = innerWidth;
+  starCanvas.width = tCanvas.width = sensorCanvas.width = innerWidth;
   starCanvas.height = tCanvas.height = innerHeight;
+  sensorCanvas.height = 140;
 }
 addEventListener('resize', resize); resize();
 
@@ -145,10 +169,55 @@ async function updateSolar(){
 }
 updateSolar(); setInterval(updateSolar,1800000);
 
+/* ===== SENSORS ===== */
+function drawSensors(){
+  scx.clearRect(0,0,sensorCanvas.width,sensorCanvas.height);
+  const baseY = 110;
+
+  // ground line
+  scx.strokeStyle='rgba(120,255,180,0.25)';
+  scx.beginPath(); scx.moveTo(0,baseY); scx.lineTo(sensorCanvas.width,baseY); scx.stroke();
+
+  // solar sensor
+  scx.fillStyle='rgba(255,200,120,0.8)';
+  scx.beginPath();
+  scx.arc(80, baseY-40, 10+solarFactor*3, 0, Math.PI*2);
+  scx.fill();
+  scx.fillText('☀ сонце', 50, baseY+20);
+
+  // growth meter
+  scx.strokeStyle='rgba(120,220,160,0.8)';
+  scx.beginPath();
+  scx.moveTo(160, baseY);
+  scx.lineTo(160, baseY-growthEnergy*25);
+  scx.stroke();
+  scx.fillText('🌱 ріст', 140, baseY+20);
+
+  // time sensor
+  const now = new Date();
+  const t = Math.min(1,(now-START_DATE)/(STOP_DATE-START_DATE));
+  scx.strokeStyle='rgba(180,180,255,0.7)';
+  scx.beginPath();
+  scx.arc(260, baseY, 30, -Math.PI/2, -Math.PI/2 + t*Math.PI*2);
+  scx.stroke();
+  scx.fillText('⏳ цикл', 235, baseY+20);
+}
+
 /* ===== LOOP ===== */
+const START_DATE = new Date('2026-01-01');
 const STOP_DATE = new Date('2026-12-13');
+function updateDay(){
+  const now = new Date();
+  const day = Math.floor((now-START_DATE)/(1000*60*60*24));
+  document.getElementById('day').textContent = day>=0?day:0;
+  document.getElementById('phase').textContent = now<STOP_DATE?'Growth':'Final';
+}
+setInterval(updateDay,60000);
+updateDay();
+
 function loop(){
   drawStars();
+  drawSensors();
   if(new Date()<STOP_DATE){
     tctx.clearRect(0,0,tCanvas.width,tCanvas.height);
     drawGrass();
