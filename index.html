@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IBONIRIUM · Terrarium · EXP‑01</title>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:100%; height:100%;
+  background:#000;
+  overflow:hidden;
+}
+canvas { position:fixed; inset:0; }
+#info {
+  position:fixed;
+  bottom:12px; left:12px;
+  font-family:monospace;
+  color:#9affc2;
+  font-size:12px;
+  line-height:1.4;
+  opacity:0.9;
+}
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+<canvas id="terrarium"></canvas>
+
+<div id="info">
+<b>IBONIRIUM · LAB TERRARIUM · EXP‑01</b><br>
+Solar SSN: <span id="ssn">–</span><br>
+Solar Factor: <span id="sf">–</span><br>
+Growth Energy: <span id="ge">–</span><br>
+Stop date: 13 December
+</div>
+
+<script>
+/* ===== CANVAS ===== */
+const starCanvas = document.getElementById('stars');
+const tCanvas = document.getElementById('terrarium');
+const sctx = starCanvas.getContext('2d');
+const tctx = tCanvas.getContext('2d');
+
+function resize(){
+  starCanvas.width = tCanvas.width = innerWidth;
+  starCanvas.height = tCanvas.height = innerHeight;
+}
+addEventListener('resize', resize); resize();
+
+/* ===== STAR FIELD ===== */
+const stars = Array.from({length:240},()=>({x:Math.random(),y:Math.random(),z:Math.random()}));
+function drawStars(){
+  sctx.clearRect(0,0,starCanvas.width,starCanvas.height);
+  stars.forEach(st=>{
+    st.y+=0.00025*(1+st.z);
+    if(st.y>1) st.y=0;
+    sctx.globalAlpha=0.3+st.z*0.6;
+    sctx.fillStyle="#fff";
+    sctx.beginPath();
+    sctx.arc(st.x*starCanvas.width, st.y*starCanvas.height, st.z*1.4, 0, Math.PI*2);
+    sctx.fill();
+  });
+  sctx.globalAlpha=1;
+}
+
+/* ===== SIMPLE NOISE ===== */
+function noise(x,y){
+  return Math.sin(x*12.989+y*78.233)*43758.5453%1;
+}
+
+/* ===== ENV DATA ===== */
+let solarFactor = 1;
+let solarSSN = 0;
+let growthEnergy = 0;
+
+/* ===== GRASS FIELD ===== */
+const grassBlades = Array.from({length:900},()=>({
+  x:Math.random(),
+  h:0.3+Math.random()*0.7,
+  phase:Math.random()*Math.PI*2
+}));
+
+function drawGrass(){
+  grassBlades.forEach(g=>{
+    const x = g.x * tCanvas.width;
+    const base = tCanvas.height*0.75 + noise(g.x,0)*40;
+    const sway = Math.sin(Date.now()*0.001+g.phase)*6;
+    const height = g.h * 120 * solarFactor;
+    tctx.strokeStyle = `rgba(90,220,140,0.6)`;
+    tctx.lineWidth = 1;
+    tctx.beginPath();
+    tctx.moveTo(x, base);
+    tctx.quadraticCurveTo(x+sway, base-height*0.5, x, base-height);
+    tctx.stroke();
+  });
+}
+
+/* ===== FLOWERS (L‑SYSTEM) ===== */
+class Flower{
+  constructor(x){
+    this.x=x;
+    this.stage=0;
+    this.max=3+Math.floor(Math.random()*3);
+  }
+  grow(){ if(this.stage<this.max) this.stage+=0.002*solarFactor; }
+  draw(){
+    const base=tCanvas.height*0.75;
+    let len=40;
+    let angle=-Math.PI/2;
+    let x=this.x;
+    let y=base;
+    tctx.strokeStyle="rgba(255,150,200,0.8)";
+    for(let i=0;i<Math.floor(this.stage);i++){
+      const nx=x+Math.cos(angle)*len;
+      const ny=y+Math.sin(angle)*len;
+      tctx.beginPath(); tctx.moveTo(x,y); tctx.lineTo(nx,ny); tctx.stroke();
+      angle+= (noise(i,this.x)-0.5)*0.8;
+      x=nx; y=ny; len*=0.7;
+    }
+    if(this.stage>=this.max){
+      tctx.fillStyle="rgba(255,200,230,0.8)";
+      tctx.beginPath(); tctx.arc(x,y,5,0,Math.PI*2); tctx.fill();
+    }
+  }
+}
+
+const flowers = Array.from({length:40},()=>new Flower(Math.random()*tCanvas.width));
+
+/* ===== NOAA SOLAR API ===== */
+async function updateSolar(){
+  try{
+    const r = await fetch('https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json');
+    const d = await r.json();
+    const l = d[d.length-1];
+    solarSSN = l.predicted_ssn;
+    solarFactor = Math.min(3,0.6+solarSSN/120);
+    growthEnergy = solarFactor * (0.8+Math.random()*0.2);
+    document.getElementById('ssn').textContent = solarSSN.toFixed(1);
+    document.getElementById('sf').textContent = solarFactor.toFixed(2);
+    document.getElementById('ge').textContent = growthEnergy.toFixed(2);
+  }catch(e){ solarFactor=1; }
+}
+updateSolar(); setInterval(updateSolar,1800000);
+
+/* ===== LOOP ===== */
+const STOP_DATE = new Date('2026-12-13');
+function loop(){
+  drawStars();
+  if(new Date()<STOP_DATE){
+    tctx.clearRect(0,0,tCanvas.width,tCanvas.height);
+    drawGrass();
+    flowers.forEach(f=>{f.grow(); f.draw();});
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
